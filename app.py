@@ -1043,6 +1043,8 @@ def userforgotpassword():
             flash('Could not sent resetlink')
             return redirect(url_for('userforgotpassword'))
     return render_template('userforgot.html')
+
+
 @app.route('/usernewpassword/<data>',methods=['GET','PUT'])
 def usernewpassword(data):
     if request.method=='PUT':
@@ -1075,5 +1077,148 @@ def usernewpassword(data):
             return jsonify({"message":"password updated successfully"})
 
     return render_template('usernewpassword.html',data=data)
-    
+
+@app.route('/adminnewpassword/<data>', methods=['GET', 'PUT'])
+def adminnewpassword(data):
+    if request.method == 'PUT':
+        try:
+            forgot_email = dndata(data)
+
+            request_data = request.get_json()
+            npassword = request_data['new_password']
+
+            hash_password = bcrypt.generate_password_hash(npassword).decode('utf-8')
+
+            cursor = mydb.cursor(buffered=True)
+
+            # ✅ FIXED QUERY (THIS IS THE IMPORTANT PART)
+            cursor.execute(
+                '''UPDATE admindata 
+                   SET admin_password = %s 
+                   WHERE admin_useremail = %s''',
+                (hash_password, forgot_email)
+            )
+
+            mydb.commit()
+            cursor.close()
+
+            return jsonify({"message": "Password updated successfully"}), 200
+
+        except Exception as e:
+            print(e)
+            return jsonify({"error": "Could not update password"}), 400
+
+    return render_template('newpassword.html', data=data)
+@app.route('/adminforgotpassword', methods=['GET', 'POST'])
+def adminforgotpassword():
+    if request.method == 'POST':
+        forgot_email = request.form.get('forgot_email')
+        try:
+            cursor = mydb.cursor(buffered=True)
+            cursor.execute('select count(*) from admindata where admin_useremail=%s',[forgot_email])
+            count_email = cursor.fetchone()[0]
+            if count_email == 1:
+                subject = "Admin Reset Link For Forgot Password"
+                body = f"""
+                Click the link below to reset your password:
+                {url_for('adminnewpassword',data=endata(forgot_email),_external=True)}"""
+                sendmail(to=forgot_email,subject=subject,body=body)
+                flash('Reset link has been sent to your email')
+                return redirect(url_for('adminforgotpassword'))
+            else:
+                flash('No email found. Please check again.')
+                return redirect(url_for('adminforgotpassword'))
+        except Exception as e:
+            print(e)
+            flash('Could not send reset link')
+            return redirect(url_for('adminforgotpassword'))
+    return render_template('adminforgotpwd.html')
+@app.route('/adminsearch', methods=['POST'])
+def adminsearch():
+    if not session.get('admin'):
+        flash('Please login to access admin dashboard')
+        return redirect(url_for('adminlogin'))
+
+    searchdata = request.form['q']
+
+    try:
+        cursor = mydb.cursor(buffered=True)
+
+        # Get current admin id
+        cursor.execute(
+            'select adminid from admindata where admin_useremail=%s',
+            [session.get('admin')]
+        )
+        admin = cursor.fetchone()
+
+        if not admin:
+            flash('Admin not found')
+            return redirect(url_for('admindashboard'))
+
+        cursor.execute(
+            '''
+            select
+                bin_to_uuid(itemid),
+                item_name,
+                item_description,
+                item_about,
+                item_price,
+                item_quantity,
+                item_category,
+                item_filename
+            from items
+            where added_by=%s
+            and (
+                item_name like %s
+                or item_description like %s
+                or item_about like %s
+                or item_category like %s
+            )
+            ''',
+            [
+                admin[0],
+                '%' + searchdata + '%',
+                '%' + searchdata + '%',
+                '%' + searchdata + '%',
+                '%' + searchdata + '%'
+            ]
+        )
+
+        allitemsdata = cursor.fetchall()
+        cursor.close()
+
+        return render_template(
+            'viewall_items.html',
+            allitemsdata=allitemsdata
+        )
+
+    except Exception as e:
+        print(e)
+        flash('Could not search items')
+        return redirect(url_for('viewallitems'))
+@app.route('/contactus', methods=['GET', 'POST'])
+def contactus():
+    if request.method == 'POST':
+        name = request.form['Rahul']
+        email = request.form['rahulchinthamneedi@gmail.com']
+        number = request.form['+91 9398446638']
+        
+
+        try:
+            cursor = mydb.cursor()
+
+            cursor.execute("""
+                INSERT INTO contactus (name, email, number)
+                VALUES (%s, %s,%s)
+            """, [name, email,number ])
+
+            mydb.commit()
+            flash('Your message has been sent successfully!')
+            return redirect(url_for('contactus'))
+
+        except Exception as e:
+            print(e)
+            flash('Something went wrong. Please try again.')
+
+    return render_template('contactus.html')
 app.run(debug=True,use_reloader=True)
