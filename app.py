@@ -1196,29 +1196,5 @@ def adminsearch():
         print(e)
         flash('Could not search items')
         return redirect(url_for('viewallitems'))
-@app.route('/contactus', methods=['GET', 'POST'])
-def contactus():
-    if request.method == 'POST':
-        name = request.form['Rahul']
-        email = request.form['rahulchinthamneedi@gmail.com']
-        number = request.form['+91 9398446638']
-        
 
-        try:
-            cursor = mydb.cursor()
-
-            cursor.execute("""
-                INSERT INTO contactus (name, email, number)
-                VALUES (%s, %s,%s)
-            """, [name, email,number ])
-
-            mydb.commit()
-            flash('Your message has been sent successfully!')
-            return redirect(url_for('contactus'))
-
-        except Exception as e:
-            print(e)
-            flash('Something went wrong. Please try again.')
-
-    return render_template('contactus.html')
 app.run(debug=True,use_reloader=True)
